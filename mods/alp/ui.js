@@ -324,6 +324,7 @@ export const ICONS = {
   viewOverview: "mods/alp/view-overview.svg",
   viewBoard: "mods/alp/view-board.svg",
   viewHerds: "mods/alp/view-herds.svg",
+  viewTable: "mods/alp/view-table.svg",
 };
 
 /**

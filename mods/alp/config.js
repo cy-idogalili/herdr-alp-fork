@@ -12,10 +12,13 @@
 //   dashboards  the edited dashboard layouts, by view id and then by scope ("*" for All repos,
 //               else a workspace's name). A layout that isn't there is the default one
 //               (widget-schema.js draws those).
+//   views       the Alp tab's views, in order (views.js). Without the key Alp shows the three
+//               starting views, and nothing writes them until a view is changed.
 //
 // A file in the earlier one-repo shape (top-level `repo` and `project`) reads as one workspace.
 
 import { home, readTextFile } from "herdr";
+import { normalizeViews } from "./views.js";
 
 export const DEFAULT_ISSUE_PROMPT = "Work on GitHub issue {repo}#{number}: read it, plan, then implement.";
 export const DEFAULT_PR_PROMPT = "Review GitHub PR {repo}#{number} and summarize what needs attention.";
@@ -192,7 +195,16 @@ export function normalizeFiles(raw) {
  * @returns {object} `{ account, workspaces }` as the file would hold them.
  */
 function upgradeOneRepo(raw) {
-  const { repo, project, launch = {}, queries = {}, files: _files, dashboards: _dashboards, ...rest } = raw;
+  const {
+    repo,
+    project,
+    launch = {},
+    queries = {},
+    files: _files,
+    dashboards: _dashboards,
+    views: _views,
+    ...rest
+  } = raw;
   const { folder, ...prompts } = launch;
   const { triage, prs, review, mine, myPrs } = queries;
   const workspace = {
@@ -213,10 +225,26 @@ function upgradeOneRepo(raw) {
 }
 
 /**
+ * Writes settings as the file holds them, for `JSON.stringify`: the views only when they were
+ * saved (`viewsSaved`), so a save of other settings doesn't write the starting views, and never
+ * `viewsSaved` itself. It reads `this`, so a copy made with `{ ...settings }` writes the same way.
+ * @this {{ views: object[], viewsSaved: boolean }}
+ * @returns {object} The settings without `viewsSaved` (and without `views` when not saved).
+ */
+function settingsToJSON() {
+  const { toJSON: _toJSON, viewsSaved, views, ...rest } = this;
+  return viewsSaved ? { ...rest, views } : rest;
+}
+
+/**
  * The settings from parsed file contents, in the current shape with every default filled in.
+ * `views` is always there (the starting views when the file has none); `viewsSaved` says
+ * whether the file has them. The result writes itself without `viewsSaved`, and without `views`
+ * unless saved (a `toJSON` method), so a draft copied through JSON and saved keeps a file with no
+ * `views` that way: set the draft's `views` to save them.
  * @param {object} raw The parsed file, in either shape.
- * @returns {{ account: object, workspaces: object[], files: object, dashboards: object }} The
- *   settings; `dashboards` is `{}` until a layout is edited.
+ * @returns {{ account: object, workspaces: object[], files: object, dashboards: object,
+ *   views: object[], viewsSaved: boolean }} The settings; `dashboards` is `{}` until a layout is edited.
  */
 export function normalizeConfig(raw) {
   const shaped = raw.repo || raw.project ? upgradeOneRepo(raw) : raw;
@@ -234,6 +262,9 @@ export function normalizeConfig(raw) {
     workspaces,
     files: normalizeFiles(raw.files),
     dashboards: normalizeDashboards(raw.dashboards),
+    views: normalizeViews(raw.views),
+    viewsSaved: Array.isArray(raw.views),
+    toJSON: settingsToJSON,
   };
 }
 
@@ -429,6 +460,38 @@ export function withDashboardLayout(raw, viewId, scopeKey, widgets) {
 }
 
 /**
+ * The settings file's contents with the views written, or removed so Alp shows the starting
+ * views. Everything else stays as the file had it, in either shape.
+ * @param {object} raw The parsed file.
+ * @param {object[] | null} views The views to save (views.js), or null to remove the key.
+ * @returns {object} A new object to write; `raw` is not changed.
+ */
+export function withViews(raw, views) {
+  const next = copy(raw ?? {});
+  if (views === null) delete next.views;
+  else next.views = copy(views);
+  return next;
+}
+
+/**
+ * The settings file's contents with the views and every dashboard layout written in one go, as
+ * deleting a view (and its layouts), Undo and duplicating one need. `dashboards` replaces the
+ * file's whole `dashboards` (an empty one removes the key); null leaves the file's as they are.
+ * @param {object} raw The parsed file.
+ * @param {object[] | null} views The views to save, or null to remove the key.
+ * @param {Record<string, object> | null} dashboards The layouts by view id (views.js gives them),
+ *   or null to leave them.
+ * @returns {object} A new object to write; `raw` is not changed.
+ */
+export function withViewsAndDashboards(raw, views, dashboards) {
+  const next = withViews(raw, views);
+  if (dashboards === null) return next;
+  if (plain(dashboards) && Object.keys(dashboards).length) next.dashboards = copy(dashboards);
+  else delete next.dashboards;
+  return next;
+}
+
+/**
  * Notes each workspace's name as it was loaded, on the workspace itself (a property JSON leaves
  * out), so a save can tell a renamed workspace from a new one: see `withWorkspaceRenames`.
  * @param {object[]} workspaces The draft's workspaces, as the Settings form loaded them.
@@ -442,13 +505,14 @@ export function rememberWorkspaceNames(workspaces) {
 
 /**
  * The settings with each renamed workspace's dashboard layouts moved to its new name, in every
- * view (`dashboards.<view>.<old name>` becomes `<new name>`). A renamed workspace's layout wins
- * over one already stored under its new name (a workspace that was removed, say); names swapped
- * between two workspaces swap their layouts.
+ * view (`dashboards.<view>.<old name>` becomes `<new name>`), and the saved views that name it
+ * (a Board view's `workspace`, a Table view's board rows) naming it by its new name. A renamed
+ * workspace's layout wins over one already stored under its new name (a workspace that was
+ * removed, say); names swapped between two workspaces swap their layouts.
  * @param {object} settings The settings to save (normalizeConfig), its workspaces in the draft's order.
  * @param {object[]} draftWorkspaces The draft's workspaces, with `savedName` from
  *   `rememberWorkspaceNames` (a workspace added since has none).
- * @returns {object} The settings, a new object when a layout moved, else `settings` itself.
+ * @returns {object} The settings, a new object when a layout or a view changed, else `settings` itself.
  */
 export function withWorkspaceRenames(settings, draftWorkspaces) {
   const renames = new Map();
@@ -456,10 +520,12 @@ export function withWorkspaceRenames(settings, draftWorkspaces) {
     const now = settings.workspaces?.[index]?.name;
     if (typeof ws?.savedName === "string" && now && ws.savedName !== now) renames.set(ws.savedName, now);
   });
-  if (!renames.size || !plain(settings.dashboards)) return settings;
+  if (!renames.size) return settings;
+  const moved = withViewRenames(settings, renames);
+  if (!plain(moved.dashboards)) return moved;
   const targets = new Set(renames.values());
   const dashboards = {};
-  for (const [viewId, scopes] of Object.entries(settings.dashboards)) {
+  for (const [viewId, scopes] of Object.entries(moved.dashboards)) {
     const view = {};
     for (const [key, widgets] of Object.entries(scopes ?? {})) {
       if (!renames.has(key) && !targets.has(key)) view[key] = widgets;
@@ -469,7 +535,32 @@ export function withWorkspaceRenames(settings, draftWorkspaces) {
     }
     dashboards[viewId] = view;
   }
-  return { ...settings, dashboards };
+  return { ...moved, dashboards };
+}
+
+/**
+ * The settings with the saved views that name a renamed workspace naming it by its new name: a
+ * Board view's `workspace`, and a Table view's board rows (`source.workspace`). The starting
+ * views, when not saved, name none.
+ * @param {object} settings The settings (normalizeConfig).
+ * @param {Map<string, string>} renames Old name to new name.
+ * @returns {object} The settings, a new object when a view changed, else `settings` itself.
+ */
+function withViewRenames(settings, renames) {
+  if (!settings.viewsSaved || !Array.isArray(settings.views)) return settings;
+  let changed = false;
+  const views = settings.views.map((view) => {
+    if (view.layout === "board" && renames.has(view.workspace)) {
+      changed = true;
+      return { ...view, workspace: renames.get(view.workspace) };
+    }
+    if (view.layout === "table" && view.source?.kind === "board" && renames.has(view.source.workspace)) {
+      changed = true;
+      return { ...view, source: { ...view.source, workspace: renames.get(view.source.workspace) } };
+    }
+    return view;
+  });
+  return changed ? { ...settings, views } : settings;
 }
 
 /**
