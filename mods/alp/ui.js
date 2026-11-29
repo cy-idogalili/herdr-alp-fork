@@ -18,7 +18,7 @@ export const claudeTooltip = (prompt) =>
  * @returns {string}
  */
 export const noPromptTooltip = (kind) =>
-  `No Claude prompt for ${kind === "pr" ? "PRs" : "issues"} yet. Click to set it in Settings, under Claude buttons.`;
+  `No Claude prompt for ${kind === "pr" ? "PRs" : "issues"} yet. Click to set it in Settings, under Agents › Claude.`;
 
 /** Opens a URL in the default browser. */
 export const openUrl = (url) => exec("open", [url]).catch((error) => console.log(`alp: open failed: ${error}`));
@@ -304,6 +304,7 @@ export const ICONS = {
   // Alp's llama: a colour picture, drawn with image(), never tinted.
   llama: "mods/alp/alp.png",
   github: "mods/alp/github.svg",
+  folder: "mods/alp/folder.svg",
   zoomIn: "mods/alp/zoom-in.svg",
   zoomOut: "mods/alp/zoom-out.svg",
   fit: "mods/alp/fit.svg",
