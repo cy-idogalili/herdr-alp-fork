@@ -1,8 +1,9 @@
 // Fetches the Alp tab's data through the `gh` CLI and shapes it for the widgets.
 // Read-only: nothing here writes to GitHub.
 //
-// Two kinds of load: the account (every repository in scope and the @me searches, for the
-// "All repos" Dashboard and the Daypack) and one workspace (its repository, its board, or both).
+// The Overview's widgets fetch through sources.js, which calls the pieces here: the account
+// (every repository in scope and the @me searches, also the Daypack's), a workspace's milestones,
+// counts and nightly run, and its board (the Board tab's items).
 
 import { exec } from "herdr";
 import { inScope, workspaceOfBoard } from "./config.js";
@@ -105,7 +106,7 @@ export function workspaceQueries(ws) {
  * @param {string} bugsQuery The bugs search.
  * @returns {Promise<{ total: number, read: number, counts: Record<string, number> }>}
  */
-async function bugsByPriority(ws, bugsQuery) {
+export async function bugsByPriority(ws, bugsQuery) {
   const counts = Object.fromEntries([...ws.bugs.priorities, "Unset"].map((priority) => [priority, 0]));
   let after = null;
   let total = 0;
@@ -169,7 +170,7 @@ function priorityOf(ws, issue) {
 }
 
 /** A milestone's issue, shaped for the Milestone card. */
-function milestoneIssue(ws, issue) {
+export function milestoneIssue(ws, issue) {
   return {
     repo: ws.repo,
     number: issue.number,
@@ -245,7 +246,7 @@ export function milestoneParts(ws, issues) {
  * @param {number} now Milliseconds since the epoch.
  * @returns {{ list: object[], next: string | null, noMilestone: { count: number } }}
  */
-function workspaceMilestones(ws, repository, noMilestone, now) {
+export function workspaceMilestones(ws, repository, noMilestone, now) {
   const today = new Date(now).toISOString().slice(0, 10);
   const dues = [...repository.open.nodes, ...repository.closed.nodes]
     .filter((milestone) => milestone.dueOn)
@@ -304,7 +305,7 @@ export async function loadNoMilestone(ws) {
  * @param {object} ws The workspace, with a repository.
  * @returns {string}
  */
-const noMilestoneQuery = (ws) => `repo:${ws.repo} is:issue is:open no:milestone`;
+export const noMilestoneQuery = (ws) => `repo:${ws.repo} is:issue is:open no:milestone`;
 
 /**
  * One outcome for a check's jobs or steps: failed, running, cancelled, skipped or success.
@@ -332,28 +333,57 @@ function checkOutcome(check, jobs) {
   return outcomeOf(steps, !steps.length && matching.some((job) => job.status !== "completed"));
 }
 
-/** The last qualifying nightly run: one outcome per configured check, and one for the run. */
-async function nightly(ws) {
+/**
+ * A workflow run as a run strip draws it: its conclusion ("running" until it completes, "failure"
+ * for any failed one), when it started and its page.
+ * @param {object} run A workflow run from GitHub's REST API.
+ * @returns {{ conclusion: string, at: number, url: string }} `conclusion`: "success", "failure",
+ *   "running", "cancelled", "skipped", or GitHub's own word for another.
+ */
+export function runSummary(run) {
+  let conclusion = run.conclusion ?? "running";
+  if (run.status !== "completed") conclusion = "running";
+  else if (FAILED_CONCLUSIONS.includes(run.conclusion)) conclusion = "failure";
+  return { conclusion, at: Date.parse(run.created_at), url: run.html_url };
+}
+
+/**
+ * The last qualifying nightly run: one outcome per configured check, and one for the run.
+ * @param {{ repo: string | null, nightly: { workflow: string, branch: string, events?: string[],
+ *   checks?: object[] } | null }} ws The workspace, or a workflow to read the same way.
+ * @param {{ runs?: number }} [options] `runs`: also list the last that many qualifying runs (an
+ *   Action process at 2×2 draws them as a strip); none by default.
+ * @returns {Promise<{ overall: string, checks: object[], url: string, at: number,
+ *   runs?: Array<{ conclusion: string, at: number, url: string }> } | null>} The run, with `runs`
+ *   newest first when asked for; null with no workflow, no repository or no qualifying run.
+ * @throws {Error} With gh's message when GitHub refuses.
+ */
+export async function nightly(ws, { runs: wanted = 0 } = {}) {
   const settings = ws.nightly;
   if (!settings?.workflow || !ws.repo) return null;
   const base = `repos/${ws.repo}/actions`;
+  // A strip of N runs reads more of the history, as some runs are for other events.
+  const perPage = wanted > 0 ? Math.min(100, Math.max(20, wanted * 3)) : 20;
   const runs = await gh([
     "api",
-    `${base}/workflows/${settings.workflow}/runs?branch=${encodeURIComponent(settings.branch)}&per_page=20`,
+    `${base}/workflows/${settings.workflow}/runs?branch=${encodeURIComponent(settings.branch)}&per_page=${perPage}`,
   ]);
   const events = settings.events ?? ["schedule"];
-  const run = runs.workflow_runs.find((candidate) => events.includes(candidate.event));
+  const qualifying = runs.workflow_runs.filter((candidate) => events.includes(candidate.event));
+  const run = qualifying[0];
   if (!run) return null;
   const jobs = (await gh(["api", `${base}/runs/${run.id}/jobs?per_page=100`])).jobs;
   const checks = (settings.checks ?? []).map((check) => ({ name: check.name, outcome: checkOutcome(check, jobs) }));
   const failed = FAILED_CONCLUSIONS.includes(run.conclusion) || checks.some((check) => check.outcome === "failed");
   const running = run.status !== "completed" || checks.some((check) => check.outcome === "running");
-  return {
+  const result = {
     overall: failed ? "failure" : running ? "running" : "success",
     checks,
     url: run.html_url,
     at: Date.parse(run.created_at),
   };
+  if (wanted > 0) result.runs = qualifying.slice(0, wanted).map(runSummary);
+  return result;
 }
 
 /**
@@ -375,6 +405,11 @@ async function customerIssues(ws) {
 /**
  * One board item for the Board tab: an issue, a PR or a draft, with its status, iteration and
  * assignees with their avatar URLs. A PR keeps its own review decision; an issue keeps the PRs that would close it.
+ * `since` is when its status was last set (the status value's `updatedAt`, already in the page),
+ * in milliseconds since the epoch, or null without a status.
+ * @param {object} ws The workspace, for the repository of an item without one.
+ * @param {object} node A `BOARD_VIEW_PAGE` item.
+ * @returns {object} The item.
  */
 function boardViewItem(ws, node) {
   const content = node.content ?? {};
@@ -390,6 +425,7 @@ function boardViewItem(ws, node) {
     state: content.state ?? null,
     type: content.issueType?.name ?? null,
     status: node.status?.name ?? null,
+    since: node.status?.updatedAt ? Date.parse(node.status.updatedAt) : null,
     iteration: node.iteration?.title ?? null,
     iterationId: node.iteration?.iterationId ?? null,
     milestone: content.milestone ? { id: content.milestone.id, title: content.milestone.title } : null,
@@ -728,31 +764,6 @@ export async function loadAccount(config) {
     redRepos: repos.filter((repo) => failing(repo.defaultBranchRef?.target?.statusCheckRollup?.state)).length,
     redPrs: myPrs.filter((pr) => failing(pr.checks)).length,
     queries: { review: queries.review, myPrs: queries.myPrs, mine: queries.mine },
-  };
-}
-
-/**
- * Loads everything: the account and every workspace, each failing on its own.
- * @param {object} config The settings.
- * @returns {Promise<object>} `{ version, fetchedAt, account, workspaces, errors }`.
- */
-export async function loadAll(config) {
-  const errors = {};
-  const [account, ...workspaces] = await Promise.all([
-    part(errors, "account", loadAccount(config)),
-    ...config.workspaces.map((ws) =>
-      loadWorkspace(ws).catch((error) => ({
-        fetchedAt: Date.now(),
-        errors: { github: String(error.message ?? error) },
-      })),
-    ),
-  ]);
-  return {
-    version: MODEL_VERSION,
-    fetchedAt: Date.now(),
-    errors,
-    account,
-    workspaces: Object.fromEntries(config.workspaces.map((ws, index) => [ws.name, workspaces[index]])),
   };
 }
 

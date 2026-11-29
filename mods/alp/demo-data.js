@@ -12,6 +12,7 @@ import { MODEL_VERSION, boardFilter, workspaceQueries } from "./data.js";
 import { today } from "./focus.js";
 import { matchesSearch } from "./search-terms.js";
 import { matchesBoard } from "./board-terms.js";
+import { OVERVIEW, presetWidget } from "./widget-schema.js";
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -74,11 +75,57 @@ const RAW_CONFIG = {
 };
 
 /**
- * The demo settings, normalized as `loadConfig()` returns them.
+ * The demo's edited Overview layout, so the demo shows a custom one beside the defaults: Herdr
+ * core's, with Today across the top, Open bugs two columns wide, To triage and Your PRs by review
+ * decision, then Milestone beside a renamed review list and Your issues, and Open PRs under them.
+ * All repos and the other workspaces keep their default layouts; between them every widget type
+ * shows somewhere.
+ * @param {object} config The demo settings, normalized, without dashboards.
+ * @returns {object} The `dashboards` key, as the settings file holds it.
+ */
+function demoDashboards(config) {
+  const ws = config.workspaces.find((each) => each.name === "Herdr core");
+  /**
+   * A preset placed on the grid.
+   * @param {string} id The widget's id.
+   * @param {string} preset The preset.
+   * @param {[number, number, number, number]} cell `[x, y, w, h]`.
+   * @param {object} [more] Fields over the preset's, such as a name.
+   * @returns {object} The widget.
+   */
+  const at = (id, preset, [x, y, w, h], more = {}) => ({
+    ...presetWidget(preset, config, ws),
+    id,
+    x,
+    y,
+    w,
+    h,
+    ...more,
+  });
+  return {
+    [OVERVIEW]: {
+      "Herdr core": [
+        at("today", "today", [0, 0, 4, 2]),
+        at("bugs", "openBugs", [0, 2, 2, 1]),
+        at("triage", "triage", [2, 2, 1, 1]),
+        at("decisions", "myPrsByDecision", [3, 2, 1, 1]),
+        at("milestone", "milestone", [0, 3, 2, 4]),
+        at("reviews", "reviews", [2, 3, 2, 2], { name: "Core reviews" }),
+        at("mine", "mine", [2, 5, 2, 2]),
+        at("prs", "openPrs", [0, 7, 4, 2]),
+      ],
+    },
+  };
+}
+
+/**
+ * The demo settings, normalized as `loadConfig()` returns them, with one edited Overview layout
+ * (`demoDashboards`).
  * @returns {{ config: object, text: string }} The settings and the file text they stand for.
  */
 export function demoConfig() {
-  return { config: normalizeConfig(RAW_CONFIG), text: `${JSON.stringify(RAW_CONFIG, null, 2)}\n` };
+  const raw = { ...RAW_CONFIG, dashboards: demoDashboards(normalizeConfig(RAW_CONFIG)) };
+  return { config: normalizeConfig(raw), text: `${JSON.stringify(raw, null, 2)}\n` };
 }
 
 /**
@@ -951,7 +998,7 @@ export function demoBoardView(ws) {
 }
 
 /**
- * The whole demo model, in `loadAll()`'s shape.
+ * The whole demo model: the account and each workspace's part, as GitHub's would load.
  * @param {object} config The demo settings, from `demoConfig()`.
  * @returns {object} `{ version, fetchedAt, account, workspaces, errors }`.
  */
@@ -1131,4 +1178,38 @@ export function demoMilestones(repo) {
           { id: "demo-ms-0.3", title: "0.3", dueOn: null },
         ]
       : [{ id: "demo-ms-1.0", title: "1.0", dueOn: null }];
+}
+
+/** The made-up outcomes of a demo workflow's earlier runs, newest first. */
+const DEMO_RUNS = ["success", "success", "failure", "success", "success", "cancelled", "success", "failure", "success"];
+
+/**
+ * A demo workflow's last runs, for an Action process's strip: the latest as its run went, then
+ * one a day before it, each made up.
+ * @param {{ overall: string, at: number, url: string }} run The demo's latest run.
+ * @param {number} count How many.
+ * @returns {Array<{ conclusion: string, at: number, url: string }>} Newest first.
+ */
+export function demoRuns(run, count) {
+  return Array.from({ length: count }, (_, index) => ({
+    conclusion: index ? DEMO_RUNS[(index - 1) % DEMO_RUNS.length] : run.overall,
+    at: run.at - index * DAY,
+    url: run.url,
+  }));
+}
+
+/**
+ * A demo board's items with when each entered its status, as a real board's carry it: the demo's
+ * board items have none, so each takes its Team in flight item's (`since`), else null.
+ * @param {{ items: object[] }} board The demo board (`demoBoardView`).
+ * @param {{ inFlight?: object[] } | undefined} wsModel The demo workspace's model.
+ * @returns {object} The board, its items with `since`.
+ */
+export function demoBoardSince(board, wsModel) {
+  const key = (item) => `${item.repo}#${item.number}`;
+  const since = new Map((wsModel?.inFlight ?? []).map((item) => [key(item), item.since]));
+  return {
+    ...board,
+    items: board.items.map((item) => ({ ...item, since: item.since ?? since.get(key(item)) ?? null })),
+  };
 }

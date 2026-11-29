@@ -9,6 +9,9 @@
 //               The Overview shows one at a time, or all your repos.
 //   files       the Files editor's auto save (`autoSave`: "off", "afterDelay" or
 //               "onFocusChange", as VS Code names them; `autoSaveDelay` in ms). alp-files reads it.
+//   dashboards  the edited dashboard layouts, by view id and then by scope ("*" for All repos,
+//               else a workspace's name). A layout that isn't there is the default one
+//               (widget-schema.js draws those).
 //
 // A file in the earlier one-repo shape (top-level `repo` and `project`) reads as one workspace.
 
@@ -189,7 +192,7 @@ export function normalizeFiles(raw) {
  * @returns {object} `{ account, workspaces }` as the file would hold them.
  */
 function upgradeOneRepo(raw) {
-  const { repo, project, launch = {}, queries = {}, files, ...rest } = raw;
+  const { repo, project, launch = {}, queries = {}, files: _files, dashboards: _dashboards, ...rest } = raw;
   const { folder, ...prompts } = launch;
   const { triage, prs, review, mine, myPrs } = queries;
   const workspace = {
@@ -212,7 +215,8 @@ function upgradeOneRepo(raw) {
 /**
  * The settings from parsed file contents, in the current shape with every default filled in.
  * @param {object} raw The parsed file, in either shape.
- * @returns {{ account: object, workspaces: object[], files: object }} The settings.
+ * @returns {{ account: object, workspaces: object[], files: object, dashboards: object }} The
+ *   settings; `dashboards` is `{}` until a layout is edited.
  */
 export function normalizeConfig(raw) {
   const shaped = raw.repo || raw.project ? upgradeOneRepo(raw) : raw;
@@ -225,7 +229,12 @@ export function normalizeConfig(raw) {
     workspace.name = name;
     seen.add(name);
   }
-  return { account: normalizeAccount(shaped.account ?? {}), workspaces, files: normalizeFiles(raw.files) };
+  return {
+    account: normalizeAccount(shaped.account ?? {}),
+    workspaces,
+    files: normalizeFiles(raw.files),
+    dashboards: normalizeDashboards(raw.dashboards),
+  };
 }
 
 /**
@@ -322,6 +331,145 @@ export function withWorkspaceFilter(raw, index, key, value) {
   if (Object.keys(part).length) holder[section] = part;
   else delete holder[section];
   return next;
+}
+
+/**
+ * The widget types this version of Alp draws. widget-schema.js describes each one; a stored
+ * widget of any other type (from a newer Alp) is kept in the file but not drawn.
+ */
+export const WIDGET_TYPES = ["prList", "issueList", "count", "statistics", "action", "milestone", "today", "repoList"];
+
+/**
+ * Whether a value is a plain object, not an array or null.
+ * @param {unknown} value Any value.
+ * @returns {boolean} True for `{ ... }`.
+ */
+const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Whether a stored widget has what every widget needs, whatever its type: a non-empty `id` and
+ * `type`, a cell (`x`, `y` whole numbers from 0) and a size (`w`, `h` whole numbers from 1).
+ * @param {unknown} entry One entry of a stored layout.
+ * @returns {boolean} True when the entry can be kept.
+ */
+function wellFormedWidget(entry) {
+  if (!plain(entry)) return false;
+  const { id, type, x, y, w, h } = entry;
+  const cell = (n, least) => Number.isInteger(n) && n >= least;
+  return (
+    typeof id === "string" &&
+    id.length > 0 &&
+    typeof type === "string" &&
+    type.length > 0 &&
+    cell(x, 0) &&
+    cell(y, 0) &&
+    cell(w, 1) &&
+    cell(h, 1)
+  );
+}
+
+/**
+ * The edited dashboard layouts, as `{ viewId: { scopeKey: Widget[] } }`. A view or scope that
+ * isn't that shape, an entry without an id, a type, a cell and a size, and a second entry with an
+ * id already in its layout are dropped. Every other entry is kept as the file has it, a type this
+ * version doesn't know included, so it survives a save. An empty layout is kept: it is an edit.
+ * @param {unknown} raw The file's `dashboards`.
+ * @returns {Record<string, Record<string, object[]>>} The layouts; `{}` when there are none.
+ */
+export function normalizeDashboards(raw) {
+  if (!plain(raw)) return {};
+  const dashboards = {};
+  for (const [viewId, scopes] of Object.entries(raw)) {
+    if (!plain(scopes)) continue;
+    const view = {};
+    for (const [scopeKey, widgets] of Object.entries(scopes)) {
+      if (!Array.isArray(widgets)) continue;
+      const ids = new Set();
+      view[scopeKey] = widgets
+        .filter((entry) => {
+          if (!wellFormedWidget(entry) || ids.has(entry.id)) return false;
+          ids.add(entry.id);
+          return true;
+        })
+        .map(copy);
+    }
+    if (Object.keys(view).length) dashboards[viewId] = view;
+  }
+  return dashboards;
+}
+
+/**
+ * The settings file's contents with one dashboard layout written, or removed so that scope goes
+ * back to its default layout (and a view left with no layout is removed, then `dashboards`
+ * when it is empty). Entries of a type this version doesn't know (`WIDGET_TYPES`) that the
+ * stored layout holds and `widgets` doesn't are kept after them, since nobody could see them to
+ * remove them. Everything else stays as the file had it, in either shape.
+ * @param {object} raw The parsed file.
+ * @param {string} viewId The view, "dashboard" for the Overview.
+ * @param {string} scopeKey "*" for All repos, else the workspace's name.
+ * @param {object[] | null} widgets The layout to save, or null to remove it.
+ * @returns {object} A new object to write; `raw` is not changed.
+ */
+export function withDashboardLayout(raw, viewId, scopeKey, widgets) {
+  const next = copy(raw ?? {});
+  const dashboards = plain(next.dashboards) ? next.dashboards : {};
+  const view = plain(dashboards[viewId]) ? dashboards[viewId] : {};
+  if (widgets === null) delete view[scopeKey];
+  else {
+    const ids = new Set(widgets.map((widget) => widget.id));
+    const stored = Array.isArray(view[scopeKey]) ? view[scopeKey] : [];
+    const unknown = stored.filter((entry) => plain(entry) && !WIDGET_TYPES.includes(entry.type) && !ids.has(entry.id));
+    view[scopeKey] = copy([...widgets, ...unknown]);
+  }
+  if (Object.keys(view).length) dashboards[viewId] = view;
+  else delete dashboards[viewId];
+  if (Object.keys(dashboards).length) next.dashboards = dashboards;
+  else delete next.dashboards;
+  return next;
+}
+
+/**
+ * Notes each workspace's name as it was loaded, on the workspace itself (a property JSON leaves
+ * out), so a save can tell a renamed workspace from a new one: see `withWorkspaceRenames`.
+ * @param {object[]} workspaces The draft's workspaces, as the Settings form loaded them.
+ * @returns {void}
+ */
+export function rememberWorkspaceNames(workspaces) {
+  for (const ws of workspaces ?? []) {
+    if (plain(ws)) Object.defineProperty(ws, "savedName", { value: ws.name, configurable: true, enumerable: false });
+  }
+}
+
+/**
+ * The settings with each renamed workspace's dashboard layouts moved to its new name, in every
+ * view (`dashboards.<view>.<old name>` becomes `<new name>`). A renamed workspace's layout wins
+ * over one already stored under its new name (a workspace that was removed, say); names swapped
+ * between two workspaces swap their layouts.
+ * @param {object} settings The settings to save (normalizeConfig), its workspaces in the draft's order.
+ * @param {object[]} draftWorkspaces The draft's workspaces, with `savedName` from
+ *   `rememberWorkspaceNames` (a workspace added since has none).
+ * @returns {object} The settings, a new object when a layout moved, else `settings` itself.
+ */
+export function withWorkspaceRenames(settings, draftWorkspaces) {
+  const renames = new Map();
+  (draftWorkspaces ?? []).forEach((ws, index) => {
+    const now = settings.workspaces?.[index]?.name;
+    if (typeof ws?.savedName === "string" && now && ws.savedName !== now) renames.set(ws.savedName, now);
+  });
+  if (!renames.size || !plain(settings.dashboards)) return settings;
+  const targets = new Set(renames.values());
+  const dashboards = {};
+  for (const [viewId, scopes] of Object.entries(settings.dashboards)) {
+    const view = {};
+    for (const [key, widgets] of Object.entries(scopes ?? {})) {
+      if (!renames.has(key) && !targets.has(key)) view[key] = widgets;
+    }
+    for (const [key, widgets] of Object.entries(scopes ?? {})) {
+      if (renames.has(key)) view[renames.get(key)] = widgets;
+    }
+    dashboards[viewId] = view;
+  }
+  return { ...settings, dashboards };
 }
 
 /**
