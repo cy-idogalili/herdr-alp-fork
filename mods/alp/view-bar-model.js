@@ -8,6 +8,22 @@
 
 import { DRAG_SLOP } from "./dashboard-drag.js";
 
+/**
+ * The saved filter a view's source points at: its `filter` when it has no `kind` (an inline board
+ * source's `filter` is the Board's text). As filter-picker.js's, kept here so this model loads
+ * without Herdr.
+ * @param {object | null | undefined} source The source.
+ * @returns {string | null} The filter's id.
+ */
+const savedFilterId = (source) =>
+  source &&
+  typeof source === "object" &&
+  source.kind === undefined &&
+  typeof source.filter === "string" &&
+  source.filter
+    ? source.filter
+    : null;
+
 /** The four layouts in the order the panel shows them, with their words and icons. */
 export const LAYOUT_INFO = {
   dashboard: { label: "Dashboard", blurb: "Widgets on a grid", icon: "mods/alp/view-overview.svg" },
@@ -271,7 +287,7 @@ export function layoutDefaults(layout) {
 /** Each layout's own fields, which a draft keeps only for its layout. */
 const LAYOUT_FIELDS = {
   dashboard: ["switch"],
-  board: ["workspace", "boardView"],
+  board: ["workspace", "boardView", "source"],
   table: ["source", "columns", "sort"],
   herds: ["herds"],
 };
@@ -405,6 +421,9 @@ export function draftView(draft) {
   }
   if (view.layout === "board") {
     if (!view.workspace) delete view.workspace;
+    // A Board view's source is only ever a saved board filter (`{ filter }`).
+    if (savedFilterId(view.source)) view.source = { filter: view.source.filter };
+    else delete view.source;
     const boardView = view.boardView;
     if (boardView) {
       const clean = {};
@@ -416,8 +435,9 @@ export function draftView(draft) {
   }
   if (view.layout === "table") {
     const source = tableSource(view);
-    view.source =
-      source.kind === "board"
+    view.source = savedFilterId(source)
+      ? { filter: source.filter }
+      : source.kind === "board"
         ? { ...source, filter: String(source.filter ?? "").trim() }
         : { ...source, query: String(source.query ?? "").trim() };
   }
@@ -430,7 +450,8 @@ export function draftView(draft) {
  * table's rows (the search, or the board filter), with the workspace it reads.
  * @param {object} draft The draft.
  * @returns {{ kind: "board" | "search", workspace?: string, query: string, statuses?: string[] } | null}
- *   What the panel's Filter… hands to `onOpenFilter`, or null for a layout without a filter.
+ *   What the panel's Filter… hands to `onOpenFilter`, or null for a layout without a filter and
+ *   a table on a saved filter (the filter editor edits that).
  */
 export function filterStart(draft) {
   if (draft.layout === "board") {
@@ -443,6 +464,7 @@ export function filterStart(draft) {
   }
   if (draft.layout === "table") {
     const source = tableSource(draft);
+    if (savedFilterId(source)) return null;
     return source.kind === "board"
       ? { kind: "board", ...(source.workspace ? { workspace: source.workspace } : {}), query: source.filter ?? "" }
       : { kind: "search", query: source.query ?? "" };
@@ -452,7 +474,7 @@ export function filterStart(draft) {
 
 /**
  * The draft with a filter the dialog saved: a Board's search and columns, or a table's search or
- * board filter.
+ * board filter. A table on a saved filter stays as it is: the filter editor changes that.
  * @param {object} draft The draft.
  * @param {{ query: string, statuses?: string[] }} filter What the dialog saved.
  * @returns {object} The new draft.
@@ -466,6 +488,7 @@ export function withFilter(draft, { query, statuses }) {
   }
   if (draft.layout === "table") {
     const source = tableSource(draft);
+    if (savedFilterId(source)) return draft;
     return { ...draft, source: source.kind === "board" ? { ...source, filter: query } : { ...source, query } };
   }
   return draft;

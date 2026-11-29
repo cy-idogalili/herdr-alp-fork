@@ -333,5 +333,24 @@ describe("the panel's draft", () => {
     assert.deepEqual(filterStart(rows), { kind: "board", workspace: "Alphorn", query: "a" });
     assert.equal(withFilter(rows, { query: "b" }).source.filter, "b");
     assert.equal(filterStart(VIEWS[0]), null);
+    // A table on a saved filter: the filter editor edits it, not the dialog.
+    const saved = { ...search, source: { filter: "mine" } };
+    assert.equal(filterStart(saved), null);
+    assert.equal(withFilter(saved, { query: "is:pr" }), saved);
+    // An inline board filter whose text is a filter's id is still the table's own.
+    const own = { ...search, source: { kind: "board", workspace: "Alphorn", filter: "mine" } };
+    assert.deepEqual(filterStart(own), { kind: "board", workspace: "Alphorn", query: "mine" });
+  });
+});
+
+describe("a view on a saved filter", () => {
+  it("keeps only the filter as its source, and nothing is missing", () => {
+    const table = draftView({ name: "Support", layout: "table", source: { filter: "f1", query: "" }, copyFrom: null });
+    assert.deepEqual(table.source, { filter: "f1" });
+    assert.equal(draftProblem({ name: "Support", layout: "table", source: { filter: "f1" } }, null), null);
+    const board = draftView({ name: "Doing", layout: "board", source: { filter: "inFlight" }, copyFrom: null });
+    assert.deepEqual(board.source, { filter: "inFlight" });
+    const plain = draftView({ name: "Doing", layout: "board", source: { kind: "search", query: "x" }, copyFrom: null });
+    assert.equal(plain.source, undefined, "a Board view's source is only ever a saved filter");
   });
 });

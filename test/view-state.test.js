@@ -191,6 +191,18 @@ test("a table draft keeps only what differs from the view, so the default column
   assert.equal(tableDraft(view, null), null);
 });
 
+test("a table on a saved board filter has a board's default columns, which aren't a change", () => {
+  const filters = [{ id: "fweb", name: "Website todo", returns: "items", board: { filter: "status:Todo" } }];
+  const config = { filters, workspaces: [] };
+  const view = { id: "t-todo", layout: "table", name: "Todo", source: { filter: "fweb" } };
+  const board = ["title", "status", "priority", "assignees", "iteration", "updated"];
+  assert.equal(tableDraft(view, { source: view.source, columns: board, sort: null }, config), null);
+  // Without the settings your filter can't be read, and a search's columns would be taken.
+  assert.deepEqual(tableDraft(view, { source: view.source, columns: board, sort: null }), { columns: board });
+  const moved = tableDraft(view, { source: { filter: "mine" }, columns: board, sort: null }, config);
+  assert.deepEqual(moved, { source: { filter: "mine" }, columns: board });
+});
+
 test("a table draft with other rows keeps the source, and the board's default columns aren't a change", () => {
   const view = VIEWS[5];
   const source = { kind: "board", workspace: "Web", filter: "" };
@@ -297,4 +309,21 @@ test("same compares data whatever its keys' order, nothing as null", () => {
   assert.equal(same({ a: 1, b: null }, { a: 1 }), true);
   assert.equal(same([1, 2], [2, 1]), false);
   assert.equal(same(undefined, null), true);
+});
+
+test("a Board view on a saved board filter shows that filter, on its workspace when it names one", () => {
+  const filters = [
+    { id: "f9", name: "App in flight", returns: "items", board: { workspace: "App", filter: "status:Doing" } },
+  ];
+  const config = { ...CONFIG, filters };
+  const target = boardFor({ id: "vb", name: "Doing", layout: "board", source: { filter: "f9" } }, config, "Web");
+  assert.equal(target.ws.name, "App");
+  assert.equal(target.pinned, true);
+  assert.equal(target.ws.boardView.query, "status:Doing");
+  // The view's own workspace wins; Alp's Team in flight follows the shown one.
+  const own = boardFor({ id: "vb", layout: "board", workspace: "Web", source: { filter: "f9" } }, config, "App");
+  assert.equal(own.ws.name, "Web");
+  const team = boardFor({ id: "vb", layout: "board", source: { filter: "inFlight" } }, config, "App");
+  assert.equal(team.ws.name, "App");
+  assert.equal(team.ws.boardView.query, "milestone:@next");
 });
