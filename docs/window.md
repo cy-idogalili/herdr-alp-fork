@@ -7,7 +7,7 @@ Part of [herdr-alp](../README.md): see also [the Alp tab](alp.md), [Runs](runs.m
 
 ## Sidebar
 
-<img src="screenshots/sidebar.png" width="300" align="right" alt="The sidebar, unfolded and folded to its rail: usage limits, the Alp entry, three spaces with their branches, and agents by priority with a sub-agent">
+<img src="screenshots/sidebar.png" width="300" align="right" alt="The sidebar, unfolded and folded to its rail: the Alp entry, usage limits, three spaces with their branches, and agents by priority with a sub-agent">
 
 - **Alp** (`alp-entry`): the entry that shows Alp in place of the terminals, and goes back to the
   terminal you were in. Picking another space, tab or pane brings the terminals back too. After
