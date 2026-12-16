@@ -5,12 +5,14 @@
 // close on hover, in the program's own colours on a full-screen program.
 // Added: for agents that report to ~/.local/state/herdr-agents/<terminal>.json (the alp plugin),
 // a model chip ("Opus 5.5 · high") and the context bar, before the status. And the Files editor
-// pane (alp-files) gets no header: it draws its own top line.
+// pane (alp-files) gets no header: it draws its own top line. And on hover, before split right, a
+// globe that opens terminal-browser to the right of the pane (browser.js), on this computer's panes.
 // Props from the app: { pane, terminal }. Click: focus the pane.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, readTextFile } from "herdr";
+import { panes, props, run, theme, home, readTextFile, exec, notify } from "herdr";
+import { isLocal, openBrowser } from "./browser.js";
 
 /** Agents (program keys) that write status files. Add one here once it reports. */
 const REPORTING = new Set(["claude"]);
@@ -139,17 +141,31 @@ export default class Pane extends View {
    * @returns {object} The button.
    */
   button(t, id, icon, command, args) {
+    return this.iconButton(t, id, `mods/pane/${icon}.svg`, () => run(command, args));
+  }
+
+  /**
+   * A header button, as sheet-pane draws them; its click doesn't also focus the pane.
+   * @param {Record<string, string>} t The theme.
+   * @param {string} id The element id.
+   * @param {string} path The icon's path.
+   * @param {() => void} action What a click does.
+   * @param {string} [tip] Its tooltip.
+   * @returns {object} The button.
+   */
+  iconButton(t, id, path, action, tip) {
     return div()
       .id(id)
       .p(3)
       .rounded(4)
       .text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .when(Boolean(tip), (el) => el.tooltip(tip))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        run(command, args);
+        action();
       })
-      .child(svg(`mods/pane/${icon}.svg`).size(14));
+      .child(svg(path).size(14));
   }
 
   /**
@@ -318,6 +334,17 @@ export default class Pane extends View {
         ),
       )
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(this.hovered && Boolean(p.terminal) && isLocal(pane), (el) =>
+        el.child(
+          this.iconButton(
+            t,
+            `ph-b-${pane}`,
+            "mods/alp-pane-agent/globe.svg",
+            () => openBrowser({ exec, run, notify }, "beside", { pane, local: true }),
+            "Open a browser beside",
+          ),
+        ),
+      )
       .when(this.hovered, (el) =>
         el
           .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))

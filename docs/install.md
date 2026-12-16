@@ -59,6 +59,17 @@ Update it later from Alp's [Settings › Updates](updates.md), or with
 
 Restart running Claude sessions after installing or changing the plugin.
 
+## 3. terminal-browser (optional)
+
+The pane header's globe and the palette's Browser commands open
+[terminal-browser](https://github.com/zenbu-labs/terminal-browser), a real browser that runs in a
+terminal pane. Alp doesn't bundle it. Without it, they show a notice with the command below, and
+clicking the notice opens its page.
+
+```sh
+brew install --cask terminal-browser
+```
+
 ## Using it
 
 Click **Alp** in the sidebar, then its **Settings** button to pick repositories, add a workspace

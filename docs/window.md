@@ -27,6 +27,13 @@ the folder and branch, the status, and split, zoom and close on hover. For an ag
 the [status files](status-files.md), Claude Code with the `alp` plugin, it adds the model and
 effort chip and the context bar.
 
+On hover it also has a globe, before split right: it opens
+[terminal-browser](https://github.com/zenbu-labs/terminal-browser), a real browser in a terminal
+pane, to the right of the pane. Close the browser and its pane closes. Every browser pane shares
+one browser, so sign-ins carry over. Alp doesn't bundle it: when it isn't installed, a notice gives
+`brew install --cask terminal-browser`, and clicking the notice opens its page. The globe shows on
+this computer's panes only, because the browser runs where its terminal runs.
+
 ## Tab bar and frame
 
 Herdr's own: the tab bar (`sheet-tabs`), the sheet and the pane frame, as in Herdr's `main` layout.
@@ -36,7 +43,8 @@ refresh: how old an Alp view's data may be before it fetches again as you open i
 ## Keys and commands
 
 The command palette has "Alp: show Alp or the terminals", "Runs: show or hide the output",
-"Basecamp: Today" and "Basecamp: Run". To give one a key, add a section to
+"Basecamp: Today", "Basecamp: Run", and "Browser: open beside" (the focused pane, as the globe
+does) and "Browser: new tab" (`alp-entry.browser`, `alp-entry.browser-tab`). To give one a key, add a section to
 `~/.config/herdr-app/keys.json`:
 
 ```json
