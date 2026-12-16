@@ -1,6 +1,6 @@
 // terminal-browser (https://github.com/zenbu-labs/terminal-browser), a real browser that runs in a
 // terminal pane, opened beside a pane or in a new tab. The same file is in mods/alp-entry (the
-// palette's "Browser" commands) and mods/alp-pane-agent (the pane header's globe): keep the two
+// palette's "Alp: open a browser" commands) and mods/alp-pane-agent (the pane header's globe): keep the two
 // copies the same (test/browser.test.js checks).
 //
 // Alp only starts `terminal-browser open` in a new terminal, which works in Herdr. Its own

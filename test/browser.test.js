@@ -1,4 +1,4 @@
-// Tests for browser.js, in mods/alp-entry (the palette's Browser commands) and mods/alp-pane-agent
+// Tests for browser.js, in mods/alp-entry (the palette's browser commands) and mods/alp-pane-agent
 // (the pane header's globe): the two copies are the same, they find terminal-browser, open it
 // beside a pane or in a tab with the path they found, and say how to install it when it's
 // missing. Run with `node --test test/`.

@@ -47,8 +47,8 @@ refresh: how old an Alp view's data may be before it fetches again as you open i
 ## Keys and commands
 
 The command palette has "Alp: show Alp or the terminals", "Runs: show or hide the output",
-"Basecamp: Today", "Basecamp: Run", and "Browser: open beside" (the focused pane, as the globe
-does) and "Browser: new tab" (`alp-entry.browser`, `alp-entry.browser-tab`). To give one a key, add a section to
+"Basecamp: Today", "Basecamp: Run", "Alp: open a browser beside" (the focused pane, as the globe
+does) and "Alp: open a browser in a new tab" (`alp-entry.browser`, `alp-entry.browser-tab`). To give one a key, add a section to
 `~/.config/herdr-app/keys.json`:
 
 ```json
