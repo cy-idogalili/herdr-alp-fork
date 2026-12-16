@@ -910,6 +910,44 @@ describe("loadOne, through data.js with gh stubbed", () => {
     assert.equal(globalThis.herdrStub.calls.length, 1, "one page, no query per item");
   });
 
+  it("reads the board's statuses in board order and the organization's enabled issue types", async () => {
+    const page = (owner) => ({
+      "items(first: 100": {
+        owner: {
+          ...owner,
+          projectV2: {
+            id: "P",
+            statusMeta: {
+              id: "S",
+              options: [
+                { id: "s2", name: "Backlog" },
+                { id: "s1", name: "Todo" },
+              ],
+            },
+            iterationMeta: null,
+            items: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+          },
+        },
+      },
+    });
+    const widget = { type: "issueList", source: { kind: "board", filter: "is:open" } };
+    const types = {
+      nodes: [
+        { name: "Task", isEnabled: true },
+        { name: "Incident", isEnabled: false },
+        { name: "Bug", isEnabled: true },
+      ],
+    };
+    answerGraphql(page({ issueTypes: types }));
+    const org = await loadOne(resolveSource(widget, WEB, settings()), settings());
+    assert.deepEqual(org.meta.status.names, ["Backlog", "Todo"]);
+    assert.deepEqual(org.meta.issueTypes, ["Task", "Bug"]);
+    // A user's board has no issue types.
+    answerGraphql(page({}));
+    const user = await loadOne(resolveSource(widget, WEB, settings()), settings());
+    assert.equal(user.meta.issueTypes, null);
+  });
+
   it("lists a board's PRs and no issues, each with a PR row's fields; a Count card counts every item", async () => {
     const content = (typename, number) => ({
       __typename: typename,

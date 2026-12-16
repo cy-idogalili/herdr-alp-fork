@@ -10,7 +10,7 @@
 // at once, goes back with an error when GitHub refuses it, and can be undone from the toast.
 
 import { openMilestones, setIteration, setMilestone, setPosition, setStatus } from "./board-actions.js";
-import { boardSummary, boardTypes, withBoardTypes } from "./board-terms.js";
+import { boardSummary, boardTypeOptions, boardTypes, withBoardTypes } from "./board-terms.js";
 import { DEFAULT_FEATURE_TYPES, DEFAULT_SEARCHES } from "./defaults.js";
 import { CARD_GAP, COLUMN_PADDING, NO_STATUS, UNASSIGNED, peopleOf, pickedItem } from "./board-view.js";
 import { CardMenu } from "./board-menu.js";
@@ -379,23 +379,19 @@ export class BoardState {
   }
 
   /**
-   * The types the Type chips offer: those on the board's cards (now or earlier in this copy),
-   * those the filter names, and those Alp's own searches name.
+   * The types the Type chips offer: the organization's issue types from the board load, and
+   * those on the board's cards (now or earlier in this copy) and in the filter. A board with no
+   * issue types (a user's) also offers those Alp's own searches name: Bug, and the Milestone's
+   * feature types.
    * @param {object} ws The workspace.
    * @param {object[]} items The board's cards.
    * @param {string} query The board filter as the dialog has it.
-   * @returns {string[]} The types, in alphabetical order.
+   * @returns {string[]} The types (`boardTypeOptions`).
    */
   typeOptions(ws, items, query) {
-    const types = new Set([
-      ...items.map((item) => item.type).filter(Boolean),
-      ...(this.seenTypes[ws.name] ?? []),
-      ...boardTypes(query),
-      // The types Alp's own searches name: Bug, and the Milestone's feature types.
-      ...valuesOf(DEFAULT_SEARCHES.bugs, "type"),
-      ...DEFAULT_FEATURE_TYPES,
-    ]);
-    return [...types].sort((one, other) => one.localeCompare(other));
+    const seen = [...items.map((item) => item.type).filter(Boolean), ...(this.seenTypes[ws.name] ?? [])];
+    const fallback = [...valuesOf(DEFAULT_SEARCHES.bugs, "type"), ...DEFAULT_FEATURE_TYPES];
+    return boardTypeOptions(this.meta(ws)?.issueTypes, seen, query, fallback);
   }
 
   /**

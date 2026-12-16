@@ -173,7 +173,8 @@ query(
 
 /**
  * One page of a board's items that match a filter, in the board's own filter syntax, for the
- * Board tab, with the ids its moves need: the board's, its Status options and its iterations.
+ * Board tab, with the ids its moves need: the board's, its Status options and its iterations. An
+ * organization's board also carries the organization's issue types, which the Type chips offer.
  * Variables: projectOwner, projectNumber, statusField, iterationField, filter, after.
  */
 export const BOARD_VIEW_PAGE = `
@@ -182,6 +183,7 @@ query(
   $filter: String!, $after: String
 ) {
   owner: repositoryOwner(login: $projectOwner) {
+    ... on Organization { issueTypes(first: 50) { nodes { name isEnabled } } }
     ... on ProjectV2Owner {
       projectV2(number: $projectNumber) {
         id

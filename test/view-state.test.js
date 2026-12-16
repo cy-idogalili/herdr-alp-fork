@@ -38,6 +38,7 @@ const {
   tableDraft,
   viewsToWrite,
   withBoardFilter,
+  withBoardStatuses,
   withDefaultLayouts,
 } = await import("../mods/alp/view-state.js");
 
@@ -326,4 +327,13 @@ test("a Board view on a saved board filter shows that filter, on its workspace w
   const team = boardFor({ id: "vb", layout: "board", source: { filter: "inFlight" } }, config, "App");
   assert.equal(team.ws.name, "App");
   assert.equal(team.ws.boardView.query, "milestone:@next");
+});
+
+test("the Board's statuses follow the board on GitHub once a load read them", () => {
+  const app = CONFIG.workspaces.find((ws) => ws.name === "App");
+  const meta = { status: { names: ["Backlog", "Todo", "Doing", "Done"] } };
+  assert.deepEqual(withBoardStatuses(app, meta).statuses, ["Backlog", "Todo", "Doing", "Done"]);
+  // Before a load, or on a board with no Status field, the settings' statuses stay.
+  assert.deepEqual(withBoardStatuses(app, null).statuses, ["Todo", "Doing", "Done"]);
+  assert.deepEqual(withBoardStatuses(app, { status: null }).statuses, ["Todo", "Doing", "Done"]);
 });
