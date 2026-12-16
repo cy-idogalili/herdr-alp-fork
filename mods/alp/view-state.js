@@ -104,6 +104,18 @@ export function withBoardFilter(ws, filter) {
 }
 
 /**
+ * A workspace with its board's statuses as GitHub last gave them, in board order, in place of
+ * those the settings keep. Without a board load that read them, the workspace as it is.
+ * @param {object | null} ws The workspace.
+ * @param {object | null | undefined} meta The board load's `meta` (data.js `boardMeta`).
+ * @returns {object | null} A copy with `statuses` set, or `ws`.
+ */
+export function withBoardStatuses(ws, meta) {
+  const names = meta?.status?.names;
+  return ws && Array.isArray(names) && names.length ? { ...ws, statuses: [...names] } : ws;
+}
+
+/**
  * The starting Board's own filter: the boards' model (each workspace's board fetched at
  * Refresh) is fetched with it, so the starting Board draws from the model and any other Board
  * view's filter is fetched apart.

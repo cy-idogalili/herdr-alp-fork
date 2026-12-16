@@ -394,16 +394,21 @@ function boardViewItem(ws, node) {
 }
 
 /**
- * The ids a Board move needs, from the board's first page.
+ * What the board itself says, from its first page: the ids a Board move needs, the statuses in
+ * board order, and the organization's issue types.
  * @param {object} project The `projectV2` node.
- * @returns {object} `{ projectId, status: { fieldId, options }, iteration: { fieldId, iterations } }`;
- *   `options` maps a status name to its option id, and either field is null when the board has none.
+ * @param {object} owner The board's owner node, with `issueTypes` when it is an organization.
+ * @returns {object} `{ projectId, status: { fieldId, options, names }, iteration: { fieldId, iterations },
+ *   issueTypes }`. `options` maps a status name to its option id, and `names` lists the statuses in
+ *   board order. Either field is null when the board has none. `issueTypes` lists the enabled
+ *   types in GitHub's order, or is null for a user's board, which has none.
  */
-function boardMeta(project) {
+function boardMeta(project, owner) {
   const status = project.statusMeta?.id
     ? {
         fieldId: project.statusMeta.id,
         options: Object.fromEntries(project.statusMeta.options.map((option) => [option.name, option.id])),
+        names: project.statusMeta.options.map((option) => option.name),
       }
     : null;
   const configuration = project.iterationMeta?.configuration;
@@ -416,7 +421,10 @@ function boardMeta(project) {
         ].sort((a, b) => a.startDate.localeCompare(b.startDate)),
       }
     : null;
-  return { projectId: project.id, status, iteration };
+  const issueTypes = owner?.issueTypes
+    ? owner.issueTypes.nodes.filter((type) => type.isEnabled).map((type) => type.name)
+    : null;
+  return { projectId: project.id, status, iteration, issueTypes };
 }
 
 /**
@@ -452,7 +460,8 @@ export function boardFilter(ws) {
  * @param {object} ws The workspace, with a board.
  * @returns {Promise<{ filter: string, total: number, items: object[], meta: object | null }>}
  *   `meta` holds the ids a move needs: the board's, its Status field and options, and its
- *   Iteration field with the open and the completed iterations.
+ *   Iteration field with the open and the completed iterations. It also holds the statuses in
+ *   board order and the organization's issue types (`boardMeta`).
  */
 export async function loadBoardView(ws) {
   const fields = {
@@ -475,7 +484,7 @@ export async function loadBoardView(ws) {
     const project = result.owner?.projectV2;
     const connection = project?.items;
     if (!connection) break;
-    meta ??= boardMeta(project);
+    meta ??= boardMeta(project, result.owner);
     total = connection.totalCount;
     items.push(...connection.nodes.filter((node) => node.content).map((node) => boardViewItem(ws, node)));
     if (!connection.pageInfo.hasNextPage) break;

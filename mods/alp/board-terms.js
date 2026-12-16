@@ -46,6 +46,26 @@ export function boardTypes(query) {
 }
 
 /**
+ * The types the Type chips offer. With the organization's issue types: those, in GitHub's order,
+ * then any other type the cards or the filter name, in alphabetical order. Without them (a user's
+ * board, or before the board loads): the types the cards, the filter and the fallback name, in
+ * alphabetical order.
+ * @param {string[] | null | undefined} issueTypes The organization's issue types, from the board load.
+ * @param {string[]} seen The types on the board's cards.
+ * @param {string} query The board filter.
+ * @param {string[]} fallback The types offered when GitHub gave none.
+ * @returns {string[]}
+ */
+export function boardTypeOptions(issueTypes, seen, query, fallback) {
+  const byName = (one, other) => one.localeCompare(other);
+  const named = new Set([...seen, ...boardTypes(query)]);
+  if (Array.isArray(issueTypes) && issueTypes.length) {
+    return [...issueTypes, ...[...named].filter((type) => !issueTypes.includes(type)).sort(byName)];
+  }
+  return [...new Set([...named, ...fallback])].sort(byName);
+}
+
+/**
  * The filter asking for these types: its plain `type:` terms become one, where the first one
  * was (or at the end), and every other term stays as typed. No types drops the term.
  * @param {string} query The board filter.

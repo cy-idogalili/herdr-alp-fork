@@ -134,6 +134,7 @@ import {
   tableDraft,
   viewsToWrite,
   withBoardFilter,
+  withBoardStatuses,
   withDefaultLayouts,
 } from "./view-state.js";
 import {
@@ -2621,7 +2622,7 @@ export default class AlpView extends View {
       const named = { id: "panel", workspace: start.workspace };
       const { base } = boardFor(named, this.config, this.workspaceName);
       if (!base) return;
-      const ws = withBoardFilter(base, { query: start.query, statuses: start.statuses });
+      const ws = this.withLiveStatuses(withBoardFilter(base, { query: start.query, statuses: start.statuses }));
       this.boardState.openFilter(
         ws,
         { query: start.query, statuses: start.statuses ?? [] },
@@ -3262,7 +3263,7 @@ export default class AlpView extends View {
   board(view, cx) {
     const state = this.boardState;
     const target = boardFor(view, this.config, this.workspaceName, this.viewDrafts.get(view.id));
-    const ws = target.ws;
+    const ws = this.withLiveStatuses(target.ws);
     if (!ws) return NoBoard((cx) => this.addBoard(cx));
     const t = theme();
     const switcher = target.pinned ? null : this.workspaceSwitch(t, { boards: target.boards, shown: ws.name });
@@ -3279,7 +3280,7 @@ export default class AlpView extends View {
       save: (filter) => this.previewBoardFilter(view.id, filter),
       current: () => {
         const now = this.viewById(view.id) ?? view;
-        return boardFor(now, this.config, this.workspaceName, this.viewDrafts.get(view.id)).ws;
+        return this.withLiveStatuses(boardFor(now, this.config, this.workspaceName, this.viewDrafts.get(view.id)).ws);
       },
     };
     const options = state.options(ws, owner);
@@ -3344,6 +3345,17 @@ export default class AlpView extends View {
   modelBoard(name) {
     const ws = this.config?.workspaces.find((each) => each.name === name);
     return ws?.board ? boardBase(ws, this.config) : null;
+  }
+
+  /**
+   * A workspace with its board's statuses as the last board load read them from GitHub, in board
+   * order: the Board's columns and its Columns chips follow the board, not the statuses the
+   * settings keep.
+   * @param {object | null} ws The workspace, its filter as the board reads it.
+   * @returns {object | null} The workspace with the board's statuses, or `ws` before a load.
+   */
+  withLiveStatuses(ws) {
+    return ws ? withBoardStatuses(ws, this.model?.workspaces?.[ws.name]?.boardView?.meta) : ws;
   }
 
   /**
