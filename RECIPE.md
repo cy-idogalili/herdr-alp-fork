@@ -27,7 +27,7 @@ Left to right:
 
 **Pane header**, 32px: `alp-pane-agent`, Herdr's `sheet-pane` (0.1.21) as it is, with two chips added. Left to right: the program's icon; the pane's name (a name you gave the pane first, else the agent's or the title); the "Zoomed · N panes" chip while zoomed; `folder · branch` in `dim`; then Alp's chips, only for an agent that reports status (Alp's chip: 20px high, 6px side padding, 5px radius, `hover` fill, 11.5px text): the model and reasoning effort in one chip (`claude-opus-5-5` + `high` → `Opus 5.5 · high`), and the context fill as "context" in `muted`, a 44×5px bar and the percentage, colored `accent`, `warning` from 70%, `blocked` from 90%; then the status (the turning ring while working, `Needs you`, the done dot); and on hover (or as the Pane buttons option says) a globe ("Open a browser beside", on terminal panes of this computer: ids without a `machine/` prefix), split right, split down, zoom and close. With `program_background`, a full-screen program's header takes its colours, chips too. A Files editor pane gets an empty one (it draws its own top line).
 
-**Commands** (`alp-entry`'s, in the palette and for `keys.json`): "Alp: show Alp or the terminals" (`alp-entry.alp`), "Runs: show or hide the output" (`alp-entry.runs`), "Basecamp: Today" (`alp-entry.today`), "Basecamp: Run" (`alp-entry.run`), "Alp: open a browser beside" (`alp-entry.browser`) and "Alp: open a browser in a new tab" (`alp-entry.browser-tab`). Today and Run open Basecamp on that tab, or close it from there. The browser commands open terminal-browser as the pane header's globe does, beside the focused pane (a new tab when none has focus), or in a new tab named Browser in the shown space.
+**Commands** (`alp-entry`'s, in the palette and for `keys.json`): "Alp: show Alp or the terminals" (`alp-entry.alp`), "Alp: show or hide the runs' output" (`alp-entry.runs`), "Alp: show or hide Basecamp's Today" (`alp-entry.today`), "Alp: show or hide Basecamp's Run" (`alp-entry.run`), "Alp: open a browser beside" (`alp-entry.browser`) and "Alp: open a browser in a new tab" (`alp-entry.browser-tab`). Today and Run open Basecamp on that tab, or close it from there. The browser commands open terminal-browser as the pane header's globe does, beside the focused pane (a new tab when none has focus), or in a new tab named Browser in the shown space.
 
 ## How it behaves
 
@@ -800,8 +800,8 @@ in `alp-view`, shown from the sidebar's Alp entry; it also opens as a tab with
 ## Basecamp
 
 - **What:** Herdr's side panel on the sheet, with Today and Run added: Files, Changes, Today and
-  Run. Herdr's tab bar opens it on Files or Changes; the palette's "Basecamp: Today" and
-  "Basecamp: Run" open it on those.
+  Run. Herdr's tab bar opens it on Files or Changes; the palette's "Alp: show or hide Basecamp's Today" and
+  "Alp: show or hide Basecamp's Run" open it on those.
 - **Where:** Herdr's `panel` column: a `basecamp-header` block (42px) showing
   `mods/alp-basecamp/`, over Herdr's `panel-body` stack of `files` (`alp-files`, `bare`),
   `changes` (the shipped `changes`, `bare`), `basecamp-daypack` (`alp-daypack`) and
@@ -915,7 +915,7 @@ in `alp-view`, shown from the sidebar's Alp entry; it also opens as a tab with
   Herdr drops a terminal block when its terminal ends. The bar shows the mark, the entry, the
   terminal name, stop (SIGINT to the foreground process group; a second press within 4 s sends
   TERM), restart (with the answers it started with, `shared("alp.runs.started")`) and hide.
-- **Showing it:** the Run tab's Output button, or the palette's "Runs: show or hide the output"
+- **Showing it:** the Run tab's Output button, or the palette's "Alp: show or hide the runs' output"
   (`alp-entry.runs`, which `keys.json` can bind), both `layout.toggle {id: "bottom-panel"}`.
 - **Agents:** the plugin's `alp-runs` skill: `hc ls --label alp.workspace=<root>` and `hc read
   <name>`.

@@ -46,8 +46,8 @@ refresh: how old an Alp view's data may be before it fetches again as you open i
 
 ## Keys and commands
 
-The command palette has "Alp: show Alp or the terminals", "Runs: show or hide the output",
-"Basecamp: Today", "Basecamp: Run", "Alp: open a browser beside" (the focused pane, as the globe
+The command palette has "Alp: show Alp or the terminals", "Alp: show or hide the runs' output",
+"Alp: show or hide Basecamp's Today", "Alp: show or hide Basecamp's Run", "Alp: open a browser beside" (the focused pane, as the globe
 does) and "Alp: open a browser in a new tab" (`alp-entry.browser`, `alp-entry.browser-tab`). To give one a key, add a section to
 `~/.config/herdr-app/keys.json`:
 
@@ -62,7 +62,7 @@ ones must be added by hand.
 
 Herdr's side panel on the sheet, with a tab strip (`alp-basecamp`) and two more tabs, Today and
 Run. The tab bar's Files and Changes buttons open it, the Today and Run icons in the sidebar's Alp row
-open it on those, and so do "Basecamp: Today" and "Basecamp: Run" in the palette. Each space brings back the tab it last showed. Files and Changes show once
+open it on those, and so do "Alp: show or hide Basecamp's Today" and "Alp: show or hide Basecamp's Run" in the palette. Each space brings back the tab it last showed. Files and Changes show once
 Herdr's welcome turned them on:
 
 - **Files** (`alp-files`): the folder's tree; a file opens in an editor pane beside the terminals.
