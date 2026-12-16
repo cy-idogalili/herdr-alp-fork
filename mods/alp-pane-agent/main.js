@@ -7,15 +7,31 @@
 // a model chip ("Opus 5.5 · high") and the context bar, before the status. And the Files editor
 // pane (alp-files) gets no header: it draws its own top line. And on hover, before split right, a
 // globe that opens terminal-browser to the right of the pane (browser.js), on this computer's panes.
+// The layout's "Pane buttons" option (Settings > Look) shows the buttons on hover, as Herdr does,
+// always on the focused pane, or always.
 // Props from the app: { pane, terminal }. Click: focus the pane.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, readTextFile, exec, notify } from "herdr";
+import { panes, props, run, theme, home, readTextFile, exec, notify, layoutOptions } from "herdr";
 import { isLocal, openBrowser } from "./browser.js";
 
 /** Agents (program keys) that write status files. Add one here once it reports. */
 const REPORTING = new Set(["claude"]);
+
+/**
+ * Whether a pane header shows its buttons, by the layout's "Pane buttons" option: on hover (the
+ * default, as Herdr), always on the focused pane, or always.
+ * @param {string | boolean | undefined} option The option's value.
+ * @param {boolean} hovered Whether the pointer is on the header.
+ * @param {boolean} focused Whether the pane has focus.
+ * @returns {boolean}
+ */
+function showButtons(option, hovered, focused) {
+  if (option === "always") return true;
+  if (option === "focused") return hovered || focused;
+  return hovered;
+}
 
 /** A chip's height, as Alp's (mods/alp/ui.js `CONTROL.chip`). */
 const CHIP_H = 20;
@@ -247,6 +263,7 @@ export default class Pane extends View {
     const key = p.program?.key;
     // The status file belongs to whatever ran in this terminal last: only trust it for the same agent.
     const info = REPORTING.has(key) && this.info?.agent === key ? this.info : null;
+    const buttons = showButtons(layoutOptions()?.pane_buttons, this.hovered, p.focused);
     const model = [info?.model && modelName(info.model), info?.effort && String(info.effort).toLowerCase()]
       .filter(Boolean)
       .join(" · ");
@@ -334,7 +351,7 @@ export default class Pane extends View {
         ),
       )
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-      .when(this.hovered && Boolean(p.terminal) && isLocal(pane), (el) =>
+      .when(buttons && Boolean(p.terminal) && isLocal(pane), (el) =>
         el.child(
           this.iconButton(
             t,
@@ -345,7 +362,7 @@ export default class Pane extends View {
           ),
         ),
       )
-      .when(this.hovered, (el) =>
+      .when(buttons, (el) =>
         el
           .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
           .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

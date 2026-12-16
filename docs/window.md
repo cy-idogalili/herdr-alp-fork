@@ -34,10 +34,14 @@ one browser, so sign-ins carry over. Alp doesn't bundle it: when it isn't instal
 `brew install --cask terminal-browser`, and clicking the notice opens its page. The globe shows on
 this computer's panes only, because the browser runs where its terminal runs.
 
+**Pane buttons** in Settings › Look shows the buttons on hover (Herdr's way), always on the focused
+pane, or always. With them always shown, a narrow pane's folder and branch get cut short sooner.
+
 ## Tab bar and frame
 
 Herdr's own: the tab bar (`sheet-tabs`), the sheet and the pane frame, as in Herdr's `main` layout.
-Settings › Look has their options (pane gaps, the sidebar button, space marks, helpers), and Alp
+Settings › Look has their options (pane gaps, the sidebar button, space marks, helpers), Pane
+buttons (above), and Alp
 refresh: how old an Alp view's data may be before it fetches again as you open it.
 
 ## Keys and commands
